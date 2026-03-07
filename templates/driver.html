@@ -1,29 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<meta charset="UTF-8">
+<title>Bus Driver GPS</title>
+
+<style>
+
+body{
+font-family:Arial;
+text-align:center;
+background:#f4f6f9;
+margin-top:80px;
+}
+
+.card{
+
+background:white;
+
+width:300px;
+
+margin:auto;
+
+padding:25px;
+
+border-radius:12px;
+
+box-shadow:0 4px 15px rgba(0,0,0,0.2);
+
+}
+
+h2{
+color:#1565c0;
+}
+
+.status{
+margin-top:15px;
+font-size:16px;
+color:green;
+}
+
+.coords{
+margin-top:10px;
+font-size:14px;
+color:#555;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="card">
+
+<h2>Bus GPS Tracker</h2>
+
+<p>Sending location every 3 seconds</p>
+
+<div class="status">
+GPS Active
+</div>
+
+<div class="coords" id="coords">
+Waiting for GPS...
+</div>
+
+</div>
+
+
 <script>
 
 function sendLocation(){
 
-navigator.geolocation.getCurrentPosition(function(pos){
+navigator.geolocation.getCurrentPosition(function(position){
 
-let lat = pos.coords.latitude;
-let lon = pos.coords.longitude;
+let lat = position.coords.latitude;
+let lon = position.coords.longitude;
 
-console.log("GPS:",lat,lon);
+/* show coordinates on screen */
+
+document.getElementById("coords").innerHTML =
+"Latitude: " + lat + "<br>Longitude: " + lon;
+
+
+/* send GPS to backend */
 
 fetch("/update_location",{
+
 method:"POST",
+
 headers:{
 "Content-Type":"application/json"
 },
+
 body:JSON.stringify({
+
 lat:lat,
 lon:lon
+
 })
+
 });
 
 });
 
 }
 
+/* send GPS every 3 seconds */
+
 setInterval(sendLocation,3000);
 
 </script>
+
+</body>
+</html>
