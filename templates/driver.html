@@ -1,0 +1,29 @@
+<script>
+
+function sendLocation(){
+
+navigator.geolocation.getCurrentPosition(function(pos){
+
+let lat = pos.coords.latitude;
+let lon = pos.coords.longitude;
+
+console.log("GPS:",lat,lon);
+
+fetch("/update_location",{
+method:"POST",
+headers:{
+"Content-Type":"application/json"
+},
+body:JSON.stringify({
+lat:lat,
+lon:lon
+})
+});
+
+});
+
+}
+
+setInterval(sendLocation,3000);
+
+</script>
