@@ -1,99 +1,91 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 
 <head>
 
-<meta charset="UTF-8">
-<title>Smart Bus Tracker</title>
+<title>Smart Bus Tracking</title>
 
-<link rel="stylesheet"
-href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
 
 <style>
 
 body{
 margin:0;
-font-family:Arial;
-background:#f4f6f9;
+font-family:Segoe UI;
+background:#f0f4ff;
 }
 
-/* HEADER */
-
-.header{
-background:#1565c0;
+header{
+background:#1a73e8;
 color:white;
-padding:18px;
-text-align:center;
+padding:15px;
 font-size:22px;
 font-weight:bold;
+text-align:center;
 }
 
-/* BUS LIST */
-
-.bus-container{
-padding:15px;
-}
-
-.bus-card{
-
-background:white;
-border-radius:12px;
-padding:15px;
-margin-bottom:12px;
-
+.container{
 display:flex;
-justify-content:space-between;
-align-items:center;
-
-box-shadow:0 3px 10px rgba(0,0,0,0.1);
-
-transition:0.3s;
+height:calc(100vh - 60px);
 }
 
-.bus-card:hover{
-transform:scale(1.03);
+.sidebar{
+width:270px;
+background:white;
+box-shadow:0 0 10px rgba(0,0,0,0.1);
+padding:20px;
 }
 
-.bus-number{
-
-background:#1565c0;
-color:white;
-
-padding:8px 14px;
-
-border-radius:8px;
-
-font-weight:bold;
-
+.sidebar h2{
+margin-top:0;
 }
 
-.bus-info{
+.search-box{
+margin-bottom:20px;
+}
+
+.search-box input{
+width:100%;
+padding:10px;
+border-radius:5px;
+border:1px solid #ccc;
 font-size:14px;
-color:#555;
 }
 
-.distance{
+.search-box button{
+margin-top:10px;
+width:100%;
+padding:10px;
+background:#1a73e8;
+color:white;
+border:none;
+border-radius:5px;
+cursor:pointer;
+}
+
+.search-box button:hover{
+background:#0f5bd1;
+}
+
+.info{
+margin-top:20px;
+font-size:14px;
+}
+
+.status{
 color:green;
 font-weight:bold;
 }
 
-/* MAP */
+.map-container{
+flex:1;
+}
 
 #map{
-
-position:fixed;
-
-bottom:0;
-
+height:100%;
 width:100%;
-
-height:45%;
-
-border-top-left-radius:20px;
-border-top-right-radius:20px;
-
 }
 
 </style>
@@ -102,55 +94,45 @@ border-top-right-radius:20px;
 
 <body>
 
-<div class="header">
-Nearby Buses
-</div>
+<header>
+🚍 Smart Bus Tracking System
+</header>
 
-<div class="bus-container">
+<div class="container">
 
-<div class="bus-card">
+<div class="sidebar">
 
-<div>
+<h2>Find Your Bus</h2>
 
-<div class="bus-number">21A</div>
+<div class="search-box">
 
-<div class="bus-info">
-Distance: <span class="distance">500m</span><br>
-Seats: 6
-</div>
+<input type="text" id="busSearch" placeholder="Enter Bus Number">
 
-</div>
-
-<div>🚌</div>
+<button onclick="searchBus()">Search Bus</button>
 
 </div>
 
-<div class="bus-card">
+<div class="info">
 
-<div>
+<p><b>Bus Number:</b> <span id="busNo">21A</span></p>
 
-<div class="bus-number">47B</div>
+<p><b>Status:</b> <span class="status">Live Tracking</span></p>
 
-<div class="bus-info">
-Distance: <span class="distance">1.2km</span><br>
-Crowd: High
-</div>
-
-</div>
-
-<div>🚌</div>
+<p><b>Update:</b> Every 2 seconds</p>
 
 </div>
 
 </div>
 
-
+<div class="map-container">
 <div id="map"></div>
+</div>
 
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 
 <script>
-
-/* Map initialize */
 
 var map = L.map('map').setView([13.0827,80.2707],13);
 
@@ -158,36 +140,63 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
 maxZoom:19
 }).addTo(map);
 
+var busIcon=L.icon({
+iconUrl:"https://cdn-icons-png.flaticon.com/512/61/61231.png",
+iconSize:[40,40]
+});
 
-/* Bus Marker */
-
-var marker = L.marker([13.0827,80.2707]).addTo(map)
-.bindPopup("Bus 21A");
-
-
-/* Update Bus Location */
+var busMarker=L.marker([13.0827,80.2707],{icon:busIcon}).addTo(map);
 
 function updateBus(){
 
-fetch("/bus_location")
-
-.then(res=>res.json())
-
+fetch("/bus")
+.then(response=>response.json())
 .then(data=>{
 
-let lat = data.lat;
-let lon = data.lon;
+var newLocation=[data.lat,data.lon];
 
-marker.setLatLng([lat,lon]);
+busMarker.setLatLng(newLocation);
+
+map.panTo(newLocation);
+
+document.getElementById("busNo").innerText=data.bus_no;
 
 });
 
 }
 
+setInterval(updateBus,2000);
 
-/* Update every 3 seconds */
 
-setInterval(updateBus,3000);
+function searchBus(){
+
+var busNumber=document.getElementById("busSearch").value;
+
+if(busNumber===""){
+alert("Enter Bus Number");
+return;
+}
+
+fetch("/bus")
+.then(response=>response.json())
+.then(data=>{
+
+if(busNumber.toLowerCase()===data.bus_no.toLowerCase()){
+
+map.setView([data.lat,data.lon],15);
+
+alert("Bus Found and Tracking Started");
+
+}
+else{
+
+alert("Bus not found");
+
+}
+
+});
+
+}
 
 </script>
 

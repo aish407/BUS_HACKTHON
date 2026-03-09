@@ -1,46 +1,36 @@
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
 
-# Dummy bus data (simulate GPS buses)
-buses = [
-    {
-        "bus_no": "21A",
-        "lat": 13.0827,
-        "lon": 80.2707,
-        "distance": "500m",
-        "seats": 6,
-        "crowd": "Low"
-    },
-    {
-        "bus_no": "47B",
-        "lat": 13.0877,
-        "lon": 80.2785,
-        "distance": "1.2km",
-        "seats": 2,
-        "crowd": "High"
-    },
-    {
-        "bus_no": "102",
-        "lat": 13.0790,
-        "lon": 80.2600,
-        "distance": "800m",
-        "seats": 12,
-        "crowd": "Medium"
-    }
-]
+# Bus initial location
+bus = {
+    "bus_no": "21A",
+    "lat": 13.0827,
+    "lon": 80.2707
+}
 
-@app.route('/')
+@app.route("/")
 def home():
     return render_template("index.html")
+
 @app.route("/driver")
-def driver_page():
+def driver():
     return render_template("driver.html")
 
-@app.route('/buses')
-def get_buses():
-    return jsonify(buses)
+@app.route("/bus")
+def get_bus():
+    return jsonify(bus)
 
+@app.route("/update_location", methods=["POST"])
+def update_location():
+    data = request.json
 
-if __name__ == '__main__':
+    bus["lat"] = float(data["lat"])
+    bus["lon"] = float(data["lon"])
+
+    print("Updated location:", bus)  # debugging
+
+    return jsonify({"status": "ok"})    
+
+if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
