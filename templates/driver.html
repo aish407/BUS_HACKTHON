@@ -7,43 +7,55 @@
 <p id="status">Waiting for GPS...</p>
 
 <script>
-    function sendLocation() {
 
-    if (navigator.geolocation) {
+let busNo = "21A";   // 👈 IMPORTANT (bus number)
 
-        navigator.geolocation.getCurrentPosition(function(position) {
+function success(position){
 
-            fetch("/update_location", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    lat: position.coords.latitude,
-                    lon: position.coords.longitude
-                })
-            });
+    let lat = position.coords.latitude;
+    let lon = position.coords.longitude;
+    let accuracy = position.coords.accuracy;
 
-        });
+    document.getElementById("status").innerHTML =
+    "Bus: "+busNo+
+    "<br>Latitude: " + lat +
+    "<br>Longitude: " + lon +
+    "<br>Accuracy: "+accuracy+" meters";
 
-    } else {
-        alert("GPS not supported");
-    }
+    fetch("/update_location", {
+        method: "POST",
+        headers:{
+            "Content-Type":"application/json"
+        },
+        body: JSON.stringify({
+            bus_no: busNo,   // 👈 REQUIRED
+            lat: lat,
+            lon: lon
+        })
+    });
+
 }
 
-setInterval(sendLocation, 2000);
 function error(err){
-document.getElementById("status").innerHTML =
-"GPS Error: " + err.message
+    document.getElementById("status").innerHTML =
+    "GPS Error: " + err.message;
 }
 
-navigator.geolocation.watchPosition(
-sendLocation,
-error,
-{
-enableHighAccuracy:true
+if(navigator.geolocation){
+
+    navigator.geolocation.watchPosition(
+        success,
+        error,
+        {
+            enableHighAccuracy:true,
+            maximumAge:0,
+            timeout:5000
+        }
+    );
+
+}else{
+    alert("GPS not supported");
 }
-)
 
 </script>
 

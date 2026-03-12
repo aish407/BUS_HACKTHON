@@ -17,14 +17,30 @@ font-family:Segoe UI;
 background:#f0f4ff;
 }
 
+/* HEADER */
+
 header{
 background:#1a73e8;
 color:white;
 padding:15px;
 font-size:22px;
 font-weight:bold;
-text-align:center;
+display:flex;
+justify-content:space-between;
+align-items:center;
 }
+
+.navbar button{
+background:white;
+color:#1a73e8;
+border:none;
+padding:8px 14px;
+border-radius:5px;
+cursor:pointer;
+font-weight:bold;
+}
+
+/* MAIN LAYOUT */
 
 .container{
 display:flex;
@@ -40,10 +56,6 @@ padding:20px;
 
 .sidebar h2{
 margin-top:0;
-}
-
-.search-box{
-margin-bottom:20px;
 }
 
 .search-box input{
@@ -69,16 +81,6 @@ cursor:pointer;
 background:#0f5bd1;
 }
 
-.info{
-margin-top:20px;
-font-size:14px;
-}
-
-.status{
-color:green;
-font-weight:bold;
-}
-
 .map-container{
 flex:1;
 }
@@ -88,6 +90,51 @@ height:100%;
 width:100%;
 }
 
+/* ADMIN PANEL */
+
+.adminPanel{
+position:fixed;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+background:white;
+padding:25px;
+width:350px;
+box-shadow:0 0 15px rgba(0,0,0,0.3);
+border-radius:10px;
+display:none;
+z-index:1000;
+}
+
+.adminPanel input,select{
+width:100%;
+padding:8px;
+margin-top:8px;
+border-radius:5px;
+border:1px solid #ccc;
+}
+
+.adminPanel button{
+margin-top:10px;
+padding:10px;
+width:100%;
+background:#1a73e8;
+color:white;
+border:none;
+border-radius:5px;
+cursor:pointer;
+}
+
+.stopRow{
+display:flex;
+gap:5px;
+margin-top:5px;
+}
+
+.stopRow input{
+flex:1;
+}
+
 </style>
 
 </head>
@@ -95,8 +142,15 @@ width:100%;
 <body>
 
 <header>
+
 🚍 Smart Bus Tracking System
+
+<div class="navbar">
+<button onclick="openAdmin()">Admin</button>
+</div>
+
 </header>
+
 
 <div class="container">
 
@@ -108,19 +162,22 @@ width:100%;
 
 <input type="text" id="busSearch" placeholder="Enter Bus Number">
 
+<input type="text" id="startSearch" placeholder="Start Location">
+
+<input type="text" id="destSearch" placeholder="Destination">
+
 <button onclick="searchBus()">Search Bus</button>
+<button onclick="findNearestStop()">Nearest Bus Stop</button>
+
+<p id="nearestResult"></p>
 
 </div>
 
-<div class="info">
+<div id="busResults"></div>
 
 <p><b>Bus Number:</b> <span id="busNo">21A</span></p>
-
-<p><b>Status:</b> <span class="status">Live Tracking</span></p>
-
+<p><b>Status:</b> Live Tracking</p>
 <p><b>Update:</b> Every 2 seconds</p>
-
-</div>
 
 </div>
 
@@ -130,9 +187,56 @@ width:100%;
 
 </div>
 
+
+<!-- ADMIN PANEL -->
+
+<div class="adminPanel" id="adminPanel">
+
+<h3>Admin Login</h3>
+
+<div id="loginBox">
+
+<input type="email" id="email" placeholder="Admin Email">
+<input type="password" id="password" placeholder="Password">
+
+<button onclick="login()">Login</button>
+
+</div>
+
+
+<div id="busForm" style="display:none;">
+
+<h3>Add Bus</h3>
+
+<select id="busType">
+<option>MTC</option>
+<option>Deluxe</option>
+</select>
+
+<input type="text" id="busNumber" placeholder="Bus Number">
+
+<input type="text" id="startLocation" placeholder="Start Location">
+
+<h4>Stops</h4>
+
+<div id="stops"></div>
+
+<button onclick="addStop()">Add Stop</button>
+
+<input type="text" id="destination" placeholder="Destination">
+
+<button onclick="submitBus()">Submit</button>
+
+</div>
+
+</div>
+
+
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 
 <script>
+
+/* MAP */
 
 var map = L.map('map').setView([13.0827,80.2707],13);
 
@@ -147,19 +251,25 @@ iconSize:[40,40]
 
 var busMarker=L.marker([13.0827,80.2707],{icon:busIcon}).addTo(map);
 
+
+/* BUS UPDATE */
+
 function updateBus(){
 
-fetch("/bus")
-.then(response=>response.json())
+fetch("/bus_location/21A")
+.then(res=>res.json())
 .then(data=>{
 
-var newLocation=[data.lat,data.lon];
+var newLocation=[
+parseFloat(data.lat),
+parseFloat(data.lon)
+];
 
 busMarker.setLatLng(newLocation);
 
-map.panTo(newLocation);
+map.flyTo(newLocation,15);
 
-document.getElementById("busNo").innerText=data.bus_no;
+document.getElementById("busNo").innerText="21A";
 
 });
 
@@ -168,36 +278,164 @@ document.getElementById("busNo").innerText=data.bus_no;
 setInterval(updateBus,2000);
 
 
+/* SEARCH BUS */
+
 function searchBus(){
 
-var busNumber=document.getElementById("busSearch").value;
+let start = document.getElementById("startSearch").value;
+let dest = document.getElementById("destSearch").value;
 
-if(busNumber===""){
-alert("Enter Bus Number");
+fetch("/search_bus",{
+method:"POST",
+headers:{
+"Content-Type":"application/json"
+},
+body:JSON.stringify({
+start:start,
+destination:dest
+})
+})
+.then(res=>res.json())
+.then(data=>{
+
+let resultDiv=document.getElementById("busResults");
+resultDiv.innerHTML="";
+
+if(data.length === 0){
+resultDiv.innerHTML="No buses found";
 return;
 }
 
-fetch("/bus")
-.then(response=>response.json())
-.then(data=>{
+data.forEach(bus=>{
 
-if(busNumber.toLowerCase()===data.bus_no.toLowerCase()){
-
-map.setView([data.lat,data.lon],15);
-
-alert("Bus Found and Tracking Started");
-
-}
-else{
-
-alert("Bus not found");
-
-}
+resultDiv.innerHTML +=
+"<p onclick=\"openBus('"+bus.bus_no+"')\" style='cursor:pointer;color:blue;font-weight:bold;'>🚌 Bus "+bus.bus_no+" ("+bus.type+")</p>";
+});
 
 });
 
 }
+/* ADMIN PANEL */
 
+function openAdmin(){
+document.getElementById("adminPanel").style.display="block";
+}
+
+function login(){
+
+var email=document.getElementById("email").value;
+var pass=document.getElementById("password").value;
+
+if(email==="admin@gmail.com" && pass==="1234"){
+
+document.getElementById("loginBox").style.display="none";
+document.getElementById("busForm").style.display="block";
+
+}
+else{
+alert("Wrong Login");
+}
+
+}
+
+
+/* DYNAMIC STOPS */
+
+var stopCount=0;
+
+function addStop(){
+
+stopCount++;
+
+var div=document.createElement("div");
+div.className="stopRow";
+
+div.innerHTML=`
+<input type="text" class="stopName" placeholder="Stop Name">
+`;
+
+document.getElementById("stops").appendChild(div);
+
+}
+/* SUBMIT BUS */
+
+async function submitBus(){
+
+let busNo = document.getElementById("busNumber").value;
+let busType = document.getElementById("busType").value;
+let startLocation = document.getElementById("startLocation").value;
+let destination = document.getElementById("destination").value;
+
+let stopInputs = document.querySelectorAll(".stopName");
+
+let stops = [];
+
+for(let input of stopInputs){
+
+let stopName = input.value;
+
+let geo = await fetch(
+"https://nominatim.openstreetmap.org/search?format=json&q="+encodeURIComponent(stopName)
+);
+
+let geoData = await geo.json();
+
+if(geoData.length > 0){
+
+stops.push({
+name: stopName,
+lat: parseFloat(geoData[0].lat),
+lon: parseFloat(geoData[0].lon)
+});
+
+}
+
+}
+
+fetch("/add_bus",{
+method:"POST",
+headers:{
+"Content-Type":"application/json"
+},
+body:JSON.stringify({
+type: busType,
+busNo: busNo,
+start: startLocation,
+stops: stops,
+destination: destination
+})
+})
+.then(res=>res.json())
+.then(data=>{
+alert("Bus Added Successfully");
+});
+
+}
+function findNearestStop(){
+  navigator.geolocation.getCurrentPosition(function(position){
+
+    let lat = position.coords.latitude;
+    let lon = position.coords.longitude;
+
+    fetch("/nearest_stop",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        lat: lat,
+        lon: lon
+      })
+    })
+    .then(res=>res.json())
+    .then(data=>{
+      document.getElementById("nearestResult").innerHTML =
+      "Nearest Stop: "+data.stop+
+      "<br>Distance: "+data.distance_km+" KM";
+    })
+
+  }, function(error){
+    alert("Geolocation error: " + error.message);
+  });
+}
 </script>
 
 </body>
