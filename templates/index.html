@@ -168,7 +168,16 @@ flex:1;
 
 <button onclick="searchBus()">Search Bus</button>
 <button onclick="findNearestStop()">Nearest Bus Stop</button>
+<button onclick="planTrip()">How to go destination?</button>
+<h3>AI Voice Assistant</h3>
 
+<input type="text" id="chatInput" placeholder="Ask about buses">
+
+<button onclick="askAI()">Ask</button>
+<button onclick="startVoice()">🎤 Speak</button>
+
+<div id="aiReply"></div>
+<div id="tripResult"></div>
 <p id="nearestResult"></p>
 
 </div>
@@ -282,6 +291,7 @@ setInterval(updateBus,2000);
 
 function searchBus(){
 
+let busNo = document.getElementById("busSearch").value;
 let start = document.getElementById("startSearch").value;
 let dest = document.getElementById("destSearch").value;
 
@@ -291,6 +301,7 @@ headers:{
 "Content-Type":"application/json"
 },
 body:JSON.stringify({
+bus_no:busNo,
 start:start,
 destination:dest
 })
@@ -307,13 +318,11 @@ return;
 }
 
 data.forEach(bus=>{
-
 resultDiv.innerHTML +=
 "<p onclick=\"openBus('"+bus.bus_no+"')\" style='cursor:pointer;color:blue;font-weight:bold;'>🚌 Bus "+bus.bus_no+" ("+bus.type+")</p>";
 });
 
 });
-
 }
 /* ADMIN PANEL */
 
@@ -436,6 +445,168 @@ function findNearestStop(){
     alert("Geolocation error: " + error.message);
   });
 }
+function openBus(busNo){
+    window.location.href = "/bus/" + busNo;
+}
+function setCurrentLocation(){
+
+navigator.geolocation.getCurrentPosition(function(position){
+
+let lat = position.coords.latitude;
+let lon = position.coords.longitude;
+
+var userIcon = L.icon({
+iconUrl:"https://cdn-icons-png.flaticon.com/512/64/64113.png",
+iconSize:[35,35]
+});
+
+L.marker([lat,lon],{icon:userIcon})
+.addTo(map)
+.bindPopup("You are here")
+.openPopup();
+
+map.setView([lat,lon],14);
+
+fetch("https://nominatim.openstreetmap.org/reverse?format=json&lat="+lat+"&lon="+lon)
+.then(res=>res.json())
+.then(data=>{
+document.getElementById("startSearch").value =
+data.address.suburb || data.address.city || data.display_name;
+});
+
+});
+
+}
+function planRoute(){
+
+let dest = document.getElementById("destSearch").value;
+
+navigator.geolocation.getCurrentPosition(function(position){
+
+let lat = position.coords.latitude;
+let lon = position.coords.longitude;
+
+fetch("/route_suggestions",{
+method:"POST",
+headers:{
+"Content-Type":"application/json"
+},
+body:JSON.stringify({
+lat:lat,
+lon:lon,
+destination:dest
+})
+})
+.then(res=>res.json())
+.then(data=>{
+
+let div=document.getElementById("routeResult");
+
+div.innerHTML =
+"<b>Fastest Route:</b> Bus "+data.fastest.bus+
+"<br>Estimated Time: "+data.fastest.time+" mins"+
+"<br><br>"+
+"<b>Cheapest Route:</b> Bus "+data.cheapest.bus+
+"<br>Estimated Cost: ₹"+data.cheapest.cost;
+
+});
+
+});
+
+}
+function planTrip(){
+
+let start = document.getElementById("startSearch").value
+let dest = document.getElementById("destSearch").value
+
+fetch("/plan_trip",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({
+start:start,
+destination:dest
+})
+})
+.then(res=>res.json())
+.then(data=>{
+
+let div=document.getElementById("tripResult")
+div.innerHTML=""
+
+if(data.direct.length>0){
+
+div.innerHTML+="<b>Direct Bus</b><br>"
+
+data.direct.forEach(d=>{
+div.innerHTML+="Bus "+d.bus+"<br>"
+})
+
+}
+
+if(data.transfer.length>0){
+
+div.innerHTML+="<br><b>Transfer Route</b><br>"
+
+data.transfer.forEach(t=>{
+div.innerHTML+=
+"Bus "+t.bus1+
+" → Change at "+t.transfer+
+" → Bus "+t.bus2+"<br>"
+})
+
+}
+
+if(data.direct.length==0 && data.transfer.length==0){
+
+div.innerHTML="No buses available"
+
+}
+
+})
+}
+
+function startVoice(){
+
+const recognition = new webkitSpeechRecognition()
+
+recognition.lang = "en-IN"
+
+recognition.onresult = function(event){
+
+let text = event.results[0][0].transcript
+
+document.getElementById("chatInput").value = text
+
+askAI()
+
+}
+
+recognition.start()
+
+}
+
+
+function askAI(){
+
+let msg = document.getElementById("chatInput").value
+
+fetch("/askAi",{
+method:"POST",
+headers:{
+"Content-Type":"application/json"
+},
+body:JSON.stringify({
+message:msg
+})
+})
+.then(res=>res.json())
+.then(data=>{
+document.getElementById("aiReply").innerHTML =
+"<b>AI:</b> " + data.reply
+})
+
+}
+setCurrentLocation();
 </script>
 
 </body>
