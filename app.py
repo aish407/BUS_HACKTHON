@@ -5,15 +5,20 @@ from datetime import datetime
 import math
 import ollama
 import google.generativeai as genai
+from ultralytics import YOLO
+import cv2
+import numpy as np
 
-genai.configure(api_key="AIzaSyAJfIhPLzCEbguFtE8-ARqpaqrvYA26BxM")
-model = genai.GenerativeModel("gemini-2.5-flash-lite")
+
+genai.configure(api_key="AIzaSyDqYs_gODF9HmtGE-0_nGaKn-Tg7T4-FBM")
+gemini_model = genai.GenerativeModel("gemini-2.5-flash-lite")
 
 app = Flask(__name__)
 
 # =========================
 # DATABASE INITIALIZATION
 # =========================
+bus_crowd_data = {}  
 
 def init_db():
     con = sqlite3.connect("track.db")
@@ -579,11 +584,59 @@ def plan_trip():
 #     )
 
 
+# @app.route("/askAi", methods=["POST"])
+# def askAi():
+
+#     data = request.json
+#     message = data["message"]
+
+#     con = sqlite3.connect("track.db")
+#     con.row_factory = sqlite3.Row
+#     cur = con.cursor()
+
+#     buses = cur.execute("SELECT * FROM buses").fetchall()
+
+#     routes = []
+
+#     for bus in buses:
+
+#         stops = json.loads(bus["stops"])
+
+#         route = [bus["start_location"]]
+
+#         for s in stops:
+#             route.append(s["name"])
+
+#         route.append(bus["destination"])
+
+#         routes.append({
+#             "bus": bus["bus_no"],
+#             "route": route
+#         })
+
+#     prompt = f"""
+# You are a smart bus assistant.
+
+# Bus routes:
+# {routes}
+
+# User question:
+# {message}
+
+# Explain clearly how the user can travel.
+# If no direct bus exists suggest transfer buses.
+# """
+
+#     response = model.generate_content(prompt)
+
+#     return jsonify({
+#         "reply": response.text
+#     })
 @app.route("/askAi", methods=["POST"])
 def askAi():
 
     data = request.json
-    message = data["message"]
+    message = data.get("message","")
 
     con = sqlite3.connect("track.db")
     con.row_factory = sqlite3.Row
@@ -622,10 +675,87 @@ Explain clearly how the user can travel.
 If no direct bus exists suggest transfer buses.
 """
 
-    response = model.generate_content(prompt)
+    try:
+
+        response = gemini_model.generate_content(prompt)
+
+        reply = response.text if response.text else "I couldn't generate a response."
+
+    except Exception as e:
+        reply = "AI error: " + str(e)
 
     return jsonify({
-        "reply": response.text
+        "reply": reply
+    })    
+    
+ 
+yolo_model = YOLO("yolo26n.pt")
+
+@app.route("/update_occupancy", methods=["POST"])
+def update_occupancy():
+
+    if 'image' not in request.files:
+        return jsonify({"error": "No image uploaded"}), 400
+
+    bus_no = request.form.get("bus_no", "unknown")
+
+    file = request.files['image']
+
+    # Convert image to OpenCV format
+    img_bytes = file.read()
+    nparr = np.frombuffer(img_bytes, np.uint8)
+    img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+    # Run YOLO inference (detect only people -> class 0)
+    results = yolo_model.predict(
+        source=img,
+        classes=[0],      # 0 = person
+        conf=0.30,
+        iou=0.45,
+        device="cpu",
+        verbose=False
+    )
+
+    # Extract detected boxes
+    boxes = results[0].boxes
+
+    # Count number of people
+    if boxes is not None:
+        passenger_count = len(boxes)
+    else:
+        passenger_count = 0
+
+    # Crowd status logic
+    if passenger_count <= 15:
+        status = "Low"
+    elif passenger_count <= 30:
+        status = "Medium"
+    else:
+        status = "High / Crowded"
+    # Save YOLO result for this bus
+    bus_crowd_data[bus_no] = {
+        "passenger_count": passenger_count,
+        "status": status
+    }
+
+    return jsonify({
+        "bus_no": bus_no,
+        "passenger_count": passenger_count,
+        "status": status
+    })
+    # return jsonify({
+    #     "bus_no": bus_no,
+    #     "passenger_count": passenger_count,
+    #     "status": status
+    # })
+
+@app.route("/bus_status/<bus_no>")
+def bus_status(bus_no):
+        if bus_no in bus_crowd_data:
+            return jsonify(bus_crowd_data[bus_no])
+        return jsonify({
+    "passenger_count": 0,
+    "status": "Unknown"
     })
 if __name__ == "__main__":
-     app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=True)

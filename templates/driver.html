@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!-- <!DOCTYPE html>
 <html>
 <body>
 
@@ -55,6 +55,172 @@ if(navigator.geolocation){
 
 }else{
     alert("GPS not supported");
+}
+
+</script>
+
+</body>
+</html> -->
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>Driver Bus Panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+body{
+    font-family:Segoe UI;
+    text-align:center;
+    background:#f5f5f5;
+    padding:20px;
+}
+
+button{
+    padding:12px 20px;
+    margin:10px;
+    border:none;
+    border-radius:8px;
+    background:#ff8800;
+    color:white;
+    font-size:16px;
+    cursor:pointer;
+}
+
+video{
+    width:90%;
+    max-width:420px;
+    border-radius:10px;
+}
+
+#status{
+    font-weight:bold;
+    margin-top:10px;
+}
+
+#result{
+    margin-top:10px;
+    font-size:16px;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Driver Bus Panel</h2>
+
+<!-- BUS NUMBER -->
+<input id="busNo" placeholder="Enter Bus Number" value="21A">
+
+<br><br>
+
+<button onclick="startTracking()">Start GPS Tracking</button>
+
+<br><br>
+
+<button onclick="startCamera()">Start Camera</button>
+<button onclick="captureFrame()">Capture & Count Passengers</button>
+
+<br><br>
+
+<video id="preview" autoplay muted></video>
+
+<p id="status">GPS Status: Waiting...</p>
+<p id="result"></p>
+
+<script>
+
+let stream;
+
+/* ---------------- GPS TRACKING ---------------- */
+
+function startTracking(){
+
+let busNo = document.getElementById("busNo").value;
+
+if(!navigator.geolocation){
+document.getElementById("status").innerText="GPS not supported";
+return;
+}
+
+navigator.geolocation.watchPosition((pos)=>{
+
+let lat = pos.coords.latitude;
+let lon = pos.coords.longitude;
+
+document.getElementById("status").innerText =
+`Bus ${busNo} | GPS: ${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+
+fetch("/update_location",{
+
+method:"POST",
+
+headers:{
+"Content-Type":"application/json"
+},
+
+body:JSON.stringify({
+bus_no:busNo,
+lat:lat,
+lon:lon
+})
+
+});
+
+},{
+enableHighAccuracy:true
+});
+
+}
+
+
+/* ---------------- CAMERA START ---------------- */
+
+async function startCamera(){
+
+stream = await navigator.mediaDevices.getUserMedia({
+video:true
+});
+
+document.getElementById("preview").srcObject = stream;
+
+}
+
+
+/* ---------------- CAPTURE FRAME FOR YOLO ---------------- */
+
+function captureFrame(){
+
+let video = document.getElementById("preview");
+
+let canvas = document.createElement("canvas");
+canvas.width = video.videoWidth;
+canvas.height = video.videoHeight;
+
+let ctx = canvas.getContext("2d");
+ctx.drawImage(video,0,0);
+
+canvas.toBlob(async function(blob){
+
+let busNo = document.getElementById("busNo").value;
+
+let formData = new FormData();
+
+formData.append("bus_no",busNo);
+formData.append("image",blob,"frame.jpg");
+
+let res = await fetch("/update_occupancy",{
+method:"POST",
+body:formData
+});
+
+let data = await res.json();
+
+document.getElementById("result").innerText =
+`People Count: ${data.passenger_count} | Crowd Level: ${data.status}`;
+
+},"image/jpeg");
+
 }
 
 </script>

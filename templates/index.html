@@ -262,10 +262,11 @@ var busMarker=L.marker([13.0827,80.2707],{icon:busIcon}).addTo(map);
 
 
 /* BUS UPDATE */
+  // default bus
 
 function updateBus(){
 
-fetch("/bus_location/21A")
+fetch("/bus_location/" + currentBus)
 .then(res=>res.json())
 .then(data=>{
 
@@ -278,7 +279,7 @@ busMarker.setLatLng(newLocation);
 
 map.flyTo(newLocation,15);
 
-document.getElementById("busNo").innerText="21A";
+document.getElementById("busNo").innerText=currentBus;
 
 });
 
@@ -319,7 +320,7 @@ return;
 
 data.forEach(bus=>{
 resultDiv.innerHTML +=
-"<p onclick=\"openBus('"+bus.bus_no+"')\" style='cursor:pointer;color:blue;font-weight:bold;'>🚌 Bus "+bus.bus_no+" ("+bus.type+")</p>";
+"<p onclick=\"openBus('"+bus.bus_no+"')\" style='cursor:pointer;color:blue;font-weight:bold;'>🚌 Bus "+bus.bus_no+" ("+bus.type+") - Click to Track</p>";
 });
 
 });
@@ -446,8 +447,44 @@ function findNearestStop(){
   });
 }
 function openBus(busNo){
-    window.location.href = "/bus/" + busNo;
+
+currentBus = busNo;
+
+document.getElementById("busNo").innerText = busNo;
+
+updateBus();
+updateCrowd();
+
 }
+// function setCurrentLocation(){
+
+// navigator.geolocation.getCurrentPosition(function(position){
+
+// let lat = position.coords.latitude;
+// let lon = position.coords.longitude;
+
+// var userIcon = L.icon({
+// iconUrl:"https://cdn-icons-png.flaticon.com/512/64/64113.png",
+// iconSize:[35,35]
+// });
+
+// L.marker([lat,lon],{icon:userIcon})
+// .addTo(map)
+// .bindPopup("You are here")
+// .openPopup();
+
+// map.setView([lat,lon],14);
+
+// fetch("https://nominatim.openstreetmap.org/reverse?format=json&lat="+lat+"&lon="+lon)
+// .then(res=>res.json())
+// .then(data=>{
+// document.getElementById("startSearch").value =
+// data.address.suburb || data.address.city || data.display_name;
+// });
+
+// });
+
+// }
 function setCurrentLocation(){
 
 navigator.geolocation.getCurrentPosition(function(position){
@@ -460,12 +497,46 @@ iconUrl:"https://cdn-icons-png.flaticon.com/512/64/64113.png",
 iconSize:[35,35]
 });
 
+/* GET PASSENGER DATA */
+
+fetch("/bus_status/" + currentBus)
+.then(res=>res.json())
+.then(data=>{
+
+let people = data.passenger_count;
+let crowd = data.status;
+
+let quote = "";
+
+/* SMART SUGGESTION */
+
+if(crowd === "Low"){
+quote = "🟢 Bus is comfortable. You can travel easily.";
+}
+else if(crowd === "Medium"){
+quote = "🟡 Moderate crowd. Travel possible but may be busy.";
+}
+else{
+quote = "🔴 Bus is crowded. If urgent, consider another vehicle.";
+}
+
+/* CREATE MARKER */
+
 L.marker([lat,lon],{icon:userIcon})
 .addTo(map)
-.bindPopup("You are here")
+.bindPopup(
+"<b>You are here</b><br>"+
+"Passengers: "+people+"<br>"+
+"Crowd Level: "+crowd+"<br><br>"+
+"<i>"+quote+"</i>"
+)
 .openPopup();
 
+});
+
 map.setView([lat,lon],14);
+
+/* AUTO FILL LOCATION */
 
 fetch("https://nominatim.openstreetmap.org/reverse?format=json&lat="+lat+"&lon="+lon)
 .then(res=>res.json())
@@ -475,7 +546,6 @@ data.address.suburb || data.address.city || data.display_name;
 });
 
 });
-
 }
 function planRoute(){
 
@@ -607,6 +677,44 @@ document.getElementById("aiReply").innerHTML =
 
 }
 setCurrentLocation();
+/* BUS UPDATE */
+let currentBus = "21A";   // default bus
+
+
+/* CROWD UPDATE */
+
+function updateCrowd(){
+
+fetch("/bus_status/" + currentBus)
+.then(res=>res.json())
+.then(data=>{
+
+let people = data.passenger_count;
+let crowd = data.status;
+
+let quote = "";
+
+if(crowd === "Low"){
+quote = "🟢 Bus is comfortable. You can travel easily.";
+}
+else if(crowd === "Medium"){
+quote = "🟡 Moderate crowd. Travel possible but may be busy.";
+}
+else{
+quote = "🔴 Bus is crowded. If urgent, consider another vehicle.";
+}
+
+document.getElementById("nearestResult").innerHTML =
+"Passengers: "+people+
+"<br>Crowd Level: "+crowd+
+"<br>"+quote;
+
+});
+
+}
+setInterval(updateCrowd,2000);
+
+
 </script>
 
 </body>
